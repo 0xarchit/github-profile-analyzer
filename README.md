@@ -41,6 +41,8 @@ A single deep-dive pass collects everything in about 30 GitHub API requests, wel
 
 Documentation and code quality use the same README heading check. It recognizes common installation and usage headings such as `Installation Guide`, `Getting Started`, `Quick Start` and `Run locally`, and skips examples inside fenced code blocks.
 
+When a sampled repository has no root-level test indicators, the engine can use one remaining REST call to check for colocated JavaScript and TypeScript test files at the sampled commit. It inspects paths only and skips common dependency and build directories.
+
 All results stream to the dashboard over Server-Sent Events so you can watch each phase complete.
 
 ## Features

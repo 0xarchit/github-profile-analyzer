@@ -53,6 +53,7 @@ import {
   fetchPublicOrgs,
   fetchRateLimit,
   fetchSubscriptions,
+  fetchTestTree,
 } from "./endpoints";
 import { fetchAuthoredIssueResponseHours, fetchProfileCore, fetchRepoIssueSummaries, type ProfileCoreResult } from "./graphql";
 
@@ -210,6 +211,9 @@ async function safe<T>(
     return fallback;
   }
 }
+
+const TEST_FILE = /\.(test|spec)\.[jt]sx?$/i;
+const IGNORED_TEST_PATH = /(?:^|\/)(?:node_modules|vendor|dist|build|coverage|\.next)\//;
 
 const DEPENDENCY_MANIFEST_MATCHERS: Array<[RegExp, string]> = [
   [/^package\.json$|^yarn\.lock$|^pnpm-lock\.yaml$|^package-lock\.json$/i, "npm"],
@@ -557,6 +561,7 @@ export async function collectEngineData(
   const punchCards: EngineData["punchCards"] = {};
   const contributors: EngineData["contributors"] = {};
   const qualities: EngineData["qualities"] = {};
+  const testTreeCandidates = new Set<string>();
   const security: EngineData["security"] = {};
   const commitDetails: Record<string, GitHubCommit> = {};
   const forks: EngineData["forks"] = {};
@@ -681,9 +686,15 @@ export async function collectEngineData(
           const rootEntries = d.rootTree?.entries ?? [];
           const hasDirEntry = (needle: RegExp) => rootEntries.some((entry) => needle.test(entry.name ?? ""));
           const testsPresent = hasDirEntry(/^(tests?|__tests__|spec)$/i) ||
-            hasDirEntry(/\.(test|spec)\.[jt]sx?$/i) ||
+            hasDirEntry(TEST_FILE) ||
             hasDirEntry(/^(jest|vitest|karma|cypress|playwright)\.config\./i);
           const githubDirNames = (d.githubDir?.entries ?? []).map((e) => (e.name ?? "").toLowerCase());
+          const hasSourceTree = rootEntries.some(({ name, type }) =>
+            type === "tree" && name && !name.startsWith(".") && !IGNORED_TEST_PATH.test(`${name}/`),
+          );
+          if (!testsPresent && hasSourceTree) {
+            testTreeCandidates.add(key);
+          }
           qualities[key] = {
             readmeBytes: d.readme?.byteSize ?? 0,
             readmeText: d.readme?.text ?? "",
@@ -862,6 +873,29 @@ export async function collectEngineData(
     size: Object.keys(forkComparisons).length,
     note: `Fork divergence checks are capped at ${Math.min(5, profile.forkLimit)} forks.`,
   };
+
+  // Spend only leftover REST calls, one uncached tree at a time to bound worker memory.
+  for (const repo of topRepos) {
+    const key = repo.full_name;
+    const sha = commits[key]?.[0]?.sha;
+    if (!testTreeCandidates.has(key) || !sha) continue;
+    const label = `${key}-test-tree`;
+    if (!client.budget.snapshot().rest.remaining) {
+      unavailable[label] = "No REST budget left for nested test detection.";
+      continue;
+    }
+    try {
+      const { data } = await fetchTestTree(client, repo.owner.login, repo.name, sha);
+      const found = data.tree.some(({ type, path }) =>
+        type === "blob" && TEST_FILE.test(path) && !IGNORED_TEST_PATH.test(path),
+      );
+      if (found) qualities[key]!.testsPresent = true;
+      else if (data.truncated) unavailable[label] = "GitHub truncated the tree before tests could be ruled out.";
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      unavailable[label] = "Nested test detection could not read the repository tree.";
+    }
+  }
 
   const totalStars = repos
     .filter((repo) => !repo.fork)
