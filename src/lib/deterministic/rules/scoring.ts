@@ -2,6 +2,7 @@ import type { EngineData, RuleResult, ScoreFactor, SignalResult } from "../types
 import {
   clamp,
   coefficientOfVariation,
+  hasInstallOrUsageSection,
   daysBetween,
   median,
   ok,
@@ -205,7 +206,7 @@ export const rule2_6CodeQualityProxy: ScoreRule = (data) => {
   const ciShare = share((quality) => quality.ciPresent);
   const testsShare = share((quality) => quality.testsPresent);
   const imageShare = share((quality) => /!\[|<img/i.test(quality.readmeText));
-  const installShare = share((quality) => /(^|\n)#{1,4}\s*(install|setup|usage)\b/i.test(quality.readmeText));
+  const installShare = share((quality) => hasInstallOrUsageSection(quality.readmeText));
   return finishScore(
     "2.6",
     "Code quality proxy",
@@ -320,7 +321,7 @@ export const rule2_10DocumentationScore: ScoreRule = (data) => {
   const share = (predicate: ([, quality]: [string, (typeof qualities)[number][1]]) => boolean) => qualities.filter(predicate).length / count;
 
   const readmeShare = share(([, quality]) => quality.readmeBytes > 300);
-  const installShare = share(([, quality]) => /(^|\n)#{1,4}\s*(install|setup|usage)\b/i.test(quality.readmeText));
+  const installShare = share(([, quality]) => hasInstallOrUsageSection(quality.readmeText));
   const imageShare = share(([, quality]) => /!\[|<img/i.test(quality.readmeText));
   const contributingShare = share(([, quality]) => quality.contributingPresent);
   const cocShare = share(([, quality]) => quality.codeOfConductPresent);

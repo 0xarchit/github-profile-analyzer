@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { getAnalysisModeProfile, ANALYSIS_MODE_PROFILES } from "../engine";
 import { runBaselineRules } from "../rules/baseline";
-import { runScoringRules, rule2_4ImpactScore, rule2_7AuthenticityMultiplier } from "../rules/scoring";
-import { runSignalRules } from "../rules/signals";
+import { runScoringRules, rule2_4ImpactScore, rule2_6CodeQualityProxy, rule2_7AuthenticityMultiplier, rule2_10DocumentationScore } from "../rules/scoring";
+import { rule3_18LicenseReadmeCompleteness, runSignalRules } from "../rules/signals";
 import { runChartRules } from "../rules/charts";
 import { runInterpretation, gradeForScore, interpretE3WorkRhythm, interpretE6Momentum } from "../interpretation";
 import type { EngineData, GitHubRepo, SignalResult } from "../types";
@@ -212,6 +212,34 @@ describe("Deterministic Engine Mode Profiles & Budgets", () => {
 
     const totalWorstCase = profile.budget.rest + profile.budget.graphql + profile.budget.search;
     expect(totalWorstCase).toBeLessThanOrEqual(50);
+  });
+});
+
+describe("README installation and usage evidence", () => {
+  it.each([
+    ["# Install", true],
+    ["## Setup for development", true],
+    ["#### USAGE", true],
+    ["## Installation Guide", true],
+    ["## Getting Started", true],
+    ["## Quick Start", true],
+    ["## Run locally", true],
+    ["## Run the demo offline", true],
+    ["## Try the demo", true],
+    ["## Development roadmap", false],
+    ["See the installation guide for setup instructions.", false],
+    ["## Installer internals", false],
+    ["##\nUsage is documented elsewhere.", false],
+    ["```md\n## Usage\n```", false],
+    ["~~~md\n## Installation\n~~~\n## Quickstart", true],
+  ])("keeps both scores and the completeness signal consistent for %s", (text, expected) => {
+    const data = createMockEngineData();
+    data.qualities[flagshipRepo.full_name]!.readmeText = text;
+    const docs = rule2_10DocumentationScore(data);
+    const quality = rule2_6CodeQualityProxy(data);
+    expect(docs.factors?.find((f) => f.label === "Install/usage section")?.earned).toBe(expected ? 15 : 0);
+    expect(quality.factors?.find((f) => f.label === "Images & install docs")?.earned).toBe(expected ? 5 : 0);
+    expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: expected }] });
   });
 });
 

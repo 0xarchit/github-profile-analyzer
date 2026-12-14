@@ -39,6 +39,8 @@ A single deep-dive pass collects everything in about 30 GitHub API requests, wel
 4. Search aggregators compute global counters such as external PR acceptance rate, discussion answers, and issue resonance in one request.
 5. Community health profiles and Actions run histories add authoritative documentation coverage and live CI pass rates for the top five repositories.
 
+Documentation and code quality use the same README heading check. It recognizes common installation and usage headings such as `Installation Guide`, `Getting Started`, `Quick Start` and `Run locally`, and skips examples inside fenced code blocks.
+
 All results stream to the dashboard over Server-Sent Events so you can watch each phase complete.
 
 ## Features

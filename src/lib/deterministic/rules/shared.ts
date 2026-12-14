@@ -1,5 +1,23 @@
 import type { ChartKind, ChartResult, CostTier, RuleResult, RuleStatus, ScoreFactor, SignalResult } from "../types";
 
+const usageHeading = /^ {0,3}#{1,6}[ \t]+(?:install(?:ation)?|setup|usage|getting started|quick[ -]?start|run(?:ning)? locally|(?:run|try) the demo|try it|local development|development setup)\b/i;
+
+export function hasInstallOrUsageSection(readme: string): boolean {
+  // Ignore headings inside Markdown examples, including fences nested in longer ones.
+  let fence = "";
+  for (const line of readme.split(/\r?\n/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (marker?.startsWith(fence) && line.trim() === marker) fence = "";
+    } else if (marker) {
+      fence = marker;
+    } else if (usageHeading.test(line)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export const clamp = (value: number, min = 0, max = 100) => Math.min(max, Math.max(min, value));
 export const round = (value: number, digits = 2) => Number(value.toFixed(digits));
 export const ratio = (part: number, total: number) => (total > 0 ? part / total : 0);
