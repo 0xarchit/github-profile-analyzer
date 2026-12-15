@@ -233,6 +233,15 @@ describe("README installation and usage evidence", () => {
     ["```md\n## Usage\n```", false],
     ["```npm install```\n\n## Usage\nnpm start", true],
     ["~~~example `code`\n## Usage\n~~~", false],
+    ["- ```md\n  ## Usage\n  ```", false],
+    ["- ```sh\n  npm start\n  ```\n\n## Usage", true],
+    ["10. ~~~sh\n    npm start\n    ~~~\n\n## Setup", true],
+    ["* ```md\n  sample\n\n## Installation", true],
+    ["- ```npm install```\n  ## Usage", true],
+    ["<!--\n```sh\n-->\n## Usage", true],
+    ["<!--\n## Usage\n-->", false],
+    ["<!-- hidden -->\n## Installation", true],
+    ["```html\n<!--\n```\n## Usage", true],
     ["~~~md\n## Installation\n~~~\n## Quickstart", true],
   ])("keeps both scores and the completeness signal consistent for %s", (text, expected) => {
     const data = createMockEngineData();
