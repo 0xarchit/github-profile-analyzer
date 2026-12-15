@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { getAnalysisModeProfile, ANALYSIS_MODE_PROFILES } from "../engine";
 import { runBaselineRules } from "../rules/baseline";
-import { runScoringRules, rule2_4ImpactScore, rule2_7AuthenticityMultiplier } from "../rules/scoring";
-import { runSignalRules } from "../rules/signals";
+import { runScoringRules, rule2_4ImpactScore, rule2_6CodeQualityProxy, rule2_7AuthenticityMultiplier, rule2_10DocumentationScore } from "../rules/scoring";
+import { rule3_18LicenseReadmeCompleteness, runSignalRules } from "../rules/signals";
 import { runChartRules } from "../rules/charts";
 import { runInterpretation, gradeForScore, interpretE3WorkRhythm, interpretE6Momentum } from "../interpretation";
 import type { EngineData, GitHubRepo, SignalResult } from "../types";
@@ -212,6 +212,78 @@ describe("Deterministic Engine Mode Profiles & Budgets", () => {
 
     const totalWorstCase = profile.budget.rest + profile.budget.graphql + profile.budget.search;
     expect(totalWorstCase).toBeLessThanOrEqual(50);
+  });
+});
+
+describe("README installation and usage evidence", () => {
+  function expectUsageEvidence(text: string, expected: boolean) {
+    const data = createMockEngineData();
+    data.qualities[flagshipRepo.full_name]!.readmeText = text;
+    const docs = rule2_10DocumentationScore(data);
+    const quality = rule2_6CodeQualityProxy(data);
+    expect(docs.factors?.find((f) => f.label === "Install/usage section")?.earned).toBe(expected ? 15 : 0);
+    expect(quality.factors?.find((f) => f.label === "Images & install docs")?.earned).toBe(expected ? 5 : 0);
+    expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: expected }] });
+  }
+
+  const deepList = "- ".repeat(1200) + "example";
+  it("preserves usage evidence before and after a deeply nested list", () => {
+    expectUsageEvidence("## Usage\n\n" + deepList, true);
+    expectUsageEvidence(deepList + "\n\n## Usage", true);
+  });
+
+  it("limits the deep branch without skipping a later list item", () => {
+    expectUsageEvidence("- ".repeat(32) + "## Usage", false);
+    expectUsageEvidence(deepList + "\n- ## Usage", true);
+  });
+
+  it("keeps examples excluded around deep lists and rechecks updated text", () => {
+    const data = createMockEngineData();
+    const quality = data.qualities[flagshipRepo.full_name]!;
+    quality.readmeText = "<!--\n## Setup\n-->\n\n" + deepList + "\n\n```md\n## Usage\n```";
+    expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: false }] });
+    quality.readmeText = "## Usage";
+    expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: true }] });
+  });
+
+  it.each([
+    ["# Install", true],
+    ["## Setup for development", true],
+    ["#### USAGE", true],
+    ["## Installation Guide", true],
+    ["## Getting Started", true],
+    ["## Quick Start", true],
+    ["## Run locally", true],
+    ["## Run the demo offline", true],
+    ["## Try the demo", true],
+    ["## Development roadmap", false],
+    ["See the installation guide for setup instructions.", false],
+    ["## Installer internals", false],
+    ["##\nUsage is documented elsewhere.", false],
+    ["```md\n## Usage\n```", false],
+    ["```npm install```\n\n## Usage\nnpm start", true],
+    ["~~~example `code`\n## Usage\n~~~", false],
+    ["- ```md\n  ## Usage\n  ```", false],
+    ["- ```sh\n  npm start\n  ```\n\n## Usage", true],
+    ["Intro\n2. ```md\n   ## Usage", true],
+    ["Intro\n\n2. ```md\n   ## Usage", false],
+    ["Intro\n1. ```md\n   ## Usage", false],
+    ["1. First item\n2. ```md\n   ## Usage", false],
+    ["> ## Usage", false],
+    ["## Usage\r\n", true],
+    ["Getting Started\n---------------", true],
+    ["# Intro\n2) ~~~md\n   ## Usage", false],
+    ["Intro\n2) <!--\n   ## Usage", true],
+    ["10. ~~~sh\n    npm start\n    ~~~\n\n## Setup", true],
+    ["* ```md\n  sample\n\n## Installation", true],
+    ["- ```npm install```\n  ## Usage", true],
+    ["<!--\n```sh\n-->\n## Usage", true],
+    ["<!--\n## Usage\n-->", false],
+    ["<!-- hidden -->\n## Installation", true],
+    ["```html\n<!--\n```\n## Usage", true],
+    ["~~~md\n## Installation\n~~~\n## Quickstart", true],
+  ])("keeps both scores and the completeness signal consistent for %s", (text, expected) => {
+    expectUsageEvidence(text, expected);
   });
 });
 

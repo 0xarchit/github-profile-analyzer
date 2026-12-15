@@ -1,4 +1,48 @@
-import type { ChartKind, ChartResult, CostTier, RuleResult, RuleStatus, ScoreFactor, SignalResult } from "../types";
+import { Lexer, type Token, type Tokens, type TokensList } from "marked";
+import type { ChartKind, ChartResult, CostTier, RepoQuality, RuleResult, RuleStatus, ScoreFactor, SignalResult } from "../types";
+
+const usageHeading = /^(?:install(?:ation)?|setup|usage|getting started|quick[ -]?start|run(?:ning)? locally|(?:run|try) the demo|try it|local development|development setup)\b/i;
+
+// Marked re-enters blockTokens for list items and block quotes. Stop only that
+// subtree so the outer lexer can still find headings after a deeply nested item.
+const MAX_BLOCK_DEPTH = 16;
+
+class ReadmeLexer extends Lexer {
+  private depth = 0;
+
+  override blockTokens(src: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[];
+  override blockTokens(src: string, tokens?: TokensList, lastParagraphClipped?: boolean): TokensList;
+  override blockTokens(src: string, tokens: Token[] = [], lastParagraphClipped = false): Token[] {
+    if (this.depth >= MAX_BLOCK_DEPTH) return tokens;
+    this.depth++;
+    try {
+      return super.blockTokens(src, tokens, lastParagraphClipped);
+    } finally {
+      this.depth--;
+    }
+  }
+}
+
+function hasUsageHeading(blocks: Token[]): boolean {
+  return blocks.some((block) => {
+    if (block.type === "heading") return usageHeading.test(block.text);
+    // Headings in list items count, but quoted examples do not.
+    return block.type === "list" && block.items.some((item: Tokens.ListItem) => hasUsageHeading(item.tokens));
+  });
+}
+
+// Share the result across scoring and signals without retaining repositories after a scan.
+const usageSections = new WeakMap<RepoQuality, { text: string; present: boolean }>();
+
+export function hasInstallOrUsageSection(quality: RepoQuality): boolean {
+  const text = quality.readmeText;
+  const cached = usageSections.get(quality);
+  if (cached && cached.text === text) return cached.present;
+
+  const present = hasUsageHeading(new ReadmeLexer().blockTokens(text.replace(/\r\n?/g, "\n")));
+  usageSections.set(quality, { text, present });
+  return present;
+}
 
 export const clamp = (value: number, min = 0, max = 100) => Math.min(max, Math.max(min, value));
 export const round = (value: number, digits = 2) => Number(value.toFixed(digits));

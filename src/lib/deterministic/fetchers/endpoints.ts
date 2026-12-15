@@ -33,3 +33,9 @@ export const fetchCommunityProfile = (client: GitHubClient, owner: string, repo:
 
 export const fetchActionsRuns = (client: GitHubClient, owner: string, repo: string) =>
   client.rest<{ workflow_runs?: Array<{ conclusion?: string | null }> }>(`/repos/${encode(owner)}/${encode(repo)}/actions/runs?per_page=15`, { label: `${owner}/${repo} actions runs` });
+
+export const fetchTestTree = (client: GitHubClient, owner: string, repo: string, sha: string) =>
+  client.rest<{ tree: Array<{ type: string; path: string }>; truncated: boolean }>(
+    `/repos/${encode(owner)}/${encode(repo)}/git/trees/${encode(sha)}?recursive=1`,
+    { label: `${owner}/${repo} test tree`, cache: false, retries: 0 },
+  );
