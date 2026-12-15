@@ -216,10 +216,31 @@ describe("Deterministic Engine Mode Profiles & Budgets", () => {
 });
 
 describe("README installation and usage evidence", () => {
-  it("isolates deeply nested lists and rechecks updated README text", () => {
+  function expectUsageEvidence(text: string, expected: boolean) {
+    const data = createMockEngineData();
+    data.qualities[flagshipRepo.full_name]!.readmeText = text;
+    const docs = rule2_10DocumentationScore(data);
+    const quality = rule2_6CodeQualityProxy(data);
+    expect(docs.factors?.find((f) => f.label === "Install/usage section")?.earned).toBe(expected ? 15 : 0);
+    expect(quality.factors?.find((f) => f.label === "Images & install docs")?.earned).toBe(expected ? 5 : 0);
+    expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: expected }] });
+  }
+
+  const deepList = "- ".repeat(1200) + "example";
+  it("preserves usage evidence before and after a deeply nested list", () => {
+    expectUsageEvidence("## Usage\n\n" + deepList, true);
+    expectUsageEvidence(deepList + "\n\n## Usage", true);
+  });
+
+  it("limits the deep branch without skipping a later list item", () => {
+    expectUsageEvidence("- ".repeat(32) + "## Usage", false);
+    expectUsageEvidence(deepList + "\n- ## Usage", true);
+  });
+
+  it("keeps examples excluded around deep lists and rechecks updated text", () => {
     const data = createMockEngineData();
     const quality = data.qualities[flagshipRepo.full_name]!;
-    quality.readmeText = "- ".repeat(1200) + "example";
+    quality.readmeText = "<!--\n## Setup\n-->\n\n" + deepList + "\n\n```md\n## Usage\n```";
     expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: false }] });
     quality.readmeText = "## Usage";
     expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: true }] });
@@ -262,13 +283,7 @@ describe("README installation and usage evidence", () => {
     ["```html\n<!--\n```\n## Usage", true],
     ["~~~md\n## Installation\n~~~\n## Quickstart", true],
   ])("keeps both scores and the completeness signal consistent for %s", (text, expected) => {
-    const data = createMockEngineData();
-    data.qualities[flagshipRepo.full_name]!.readmeText = text;
-    const docs = rule2_10DocumentationScore(data);
-    const quality = rule2_6CodeQualityProxy(data);
-    expect(docs.factors?.find((f) => f.label === "Install/usage section")?.earned).toBe(expected ? 15 : 0);
-    expect(quality.factors?.find((f) => f.label === "Images & install docs")?.earned).toBe(expected ? 5 : 0);
-    expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: expected }] });
+    expectUsageEvidence(text, expected);
   });
 });
 

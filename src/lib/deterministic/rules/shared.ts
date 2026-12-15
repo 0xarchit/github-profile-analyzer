@@ -1,7 +1,27 @@
-import { Lexer, type Token, type Tokens } from "marked";
+import { Lexer, type Token, type Tokens, type TokensList } from "marked";
 import type { ChartKind, ChartResult, CostTier, RepoQuality, RuleResult, RuleStatus, ScoreFactor, SignalResult } from "../types";
 
 const usageHeading = /^(?:install(?:ation)?|setup|usage|getting started|quick[ -]?start|run(?:ning)? locally|(?:run|try) the demo|try it|local development|development setup)\b/i;
+
+// Marked re-enters blockTokens for list items and block quotes. Stop only that
+// subtree so the outer lexer can still find headings after a deeply nested item.
+const MAX_BLOCK_DEPTH = 16;
+
+class ReadmeLexer extends Lexer {
+  private depth = 0;
+
+  override blockTokens(src: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[];
+  override blockTokens(src: string, tokens?: TokensList, lastParagraphClipped?: boolean): TokensList;
+  override blockTokens(src: string, tokens: Token[] = [], lastParagraphClipped = false): Token[] {
+    if (this.depth >= MAX_BLOCK_DEPTH) return tokens;
+    this.depth++;
+    try {
+      return super.blockTokens(src, tokens, lastParagraphClipped);
+    } finally {
+      this.depth--;
+    }
+  }
+}
 
 function hasUsageHeading(blocks: Token[]): boolean {
   return blocks.some((block) => {
@@ -19,14 +39,7 @@ export function hasInstallOrUsageSection(quality: RepoQuality): boolean {
   const cached = usageSections.get(quality);
   if (cached && cached.text === text) return cached.present;
 
-  let present = false;
-  try {
-    // Parse block structure only. No inline processing or HTML rendering is needed.
-    present = hasUsageHeading(new Lexer().blockTokens(text.replace(/\r\n?/g, "\n")));
-  } catch (error) {
-    // Extremely deep nested lists can exceed the parser's stack.
-    if (!(error instanceof RangeError)) throw error;
-  }
+  const present = hasUsageHeading(new ReadmeLexer().blockTokens(text.replace(/\r\n?/g, "\n")));
   usageSections.set(quality, { text, present });
   return present;
 }

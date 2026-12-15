@@ -39,7 +39,7 @@ A single deep-dive pass collects everything in about 30 GitHub API requests, wel
 4. Search aggregators compute global counters such as external PR acceptance rate, discussion answers, and issue resonance in one request.
 5. Community health profiles and Actions run histories add authoritative documentation coverage and live CI pass rates for the top five repositories.
 
-Documentation and code quality use the same README heading check. It recognizes common installation and usage headings such as `Installation Guide`, `Getting Started`, `Quick Start` and `Run locally`, and skips examples inside fenced code blocks.
+Documentation and code quality use the same README heading check. It recognizes common installation and usage headings such as `Installation Guide`, `Getting Started`, `Quick Start` and `Run locally`, and skips examples inside fenced code blocks. The parser checks up to 16 block levels including the document root. It skips deeper content and continues checking headings outside it.
 
 When a sampled repository has no root-level test indicators, the engine can use one remaining REST call to check for colocated JavaScript and TypeScript test files at the sampled commit. It inspects paths only and skips common dependency and build directories.
 
