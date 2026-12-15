@@ -1,36 +1,34 @@
-import type { ChartKind, ChartResult, CostTier, RuleResult, RuleStatus, ScoreFactor, SignalResult } from "../types";
+import { Lexer, type Token, type Tokens } from "marked";
+import type { ChartKind, ChartResult, CostTier, RepoQuality, RuleResult, RuleStatus, ScoreFactor, SignalResult } from "../types";
 
-const usageHeading = /^ {0,3}#{1,6}[ \t]+(?:install(?:ation)?|setup|usage|getting started|quick[ -]?start|run(?:ning)? locally|(?:run|try) the demo|try it|local development|development setup)\b/i;
+const usageHeading = /^(?:install(?:ation)?|setup|usage|getting started|quick[ -]?start|run(?:ning)? locally|(?:run|try) the demo|try it|local development|development setup)\b/i;
 
-export function hasInstallOrUsageSection(readme: string): boolean {
-  let block: { opener: string; indent: number } | undefined;
-  for (const line of readme.split(/\r?\n/)) {
-    if (block) {
-      // A fenced block in a list ends with its item, even without a closing fence.
-      if (!line.trim()) continue;
-      if (line.search(/\S/) >= block.indent) {
-        const content = line.slice(block.indent);
-        const closes = block.opener === "<!--"
-          ? content.includes("-->")
-          : /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(content)?.[1]?.startsWith(block.opener);
-        if (closes) block = undefined;
-        continue;
-      }
-      block = undefined;
-    }
+function hasUsageHeading(blocks: Token[]): boolean {
+  return blocks.some((block) => {
+    if (block.type === "heading") return usageHeading.test(block.text);
+    // Headings in list items count, but quoted examples do not.
+    return block.type === "list" && block.items.some((item: Tokens.ListItem) => hasUsageHeading(item.tokens));
+  });
+}
 
-    const indent = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+/.exec(line)?.[0].length ?? 0;
-    const content = line.slice(indent);
-    if (/^ {0,3}<!--/.test(content)) {
-      if (!content.includes("-->")) block = { opener: "<!--", indent };
-      continue;
-    }
-    // A backtick fence cannot have another backtick in its info string.
-    const marker = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(content)?.[1];
-    if (marker) block = { opener: marker, indent };
-    else if (usageHeading.test(line)) return true;
+// Share the result across scoring and signals without retaining repositories after a scan.
+const usageSections = new WeakMap<RepoQuality, { text: string; present: boolean }>();
+
+export function hasInstallOrUsageSection(quality: RepoQuality): boolean {
+  const text = quality.readmeText;
+  const cached = usageSections.get(quality);
+  if (cached && cached.text === text) return cached.present;
+
+  let present = false;
+  try {
+    // Parse block structure only. No inline processing or HTML rendering is needed.
+    present = hasUsageHeading(new Lexer().blockTokens(text.replace(/\r\n?/g, "\n")));
+  } catch (error) {
+    // Extremely deep nested lists can exceed the parser's stack.
+    if (!(error instanceof RangeError)) throw error;
   }
-  return false;
+  usageSections.set(quality, { text, present });
+  return present;
 }
 
 export const clamp = (value: number, min = 0, max = 100) => Math.min(max, Math.max(min, value));

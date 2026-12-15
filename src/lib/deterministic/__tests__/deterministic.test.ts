@@ -216,6 +216,15 @@ describe("Deterministic Engine Mode Profiles & Budgets", () => {
 });
 
 describe("README installation and usage evidence", () => {
+  it("isolates deeply nested lists and rechecks updated README text", () => {
+    const data = createMockEngineData();
+    const quality = data.qualities[flagshipRepo.full_name]!;
+    quality.readmeText = "- ".repeat(1200) + "example";
+    expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: false }] });
+    quality.readmeText = "## Usage";
+    expect(rule3_18LicenseReadmeCompleteness(data).value).toMatchObject({ repositories: [{ install: true }] });
+  });
+
   it.each([
     ["# Install", true],
     ["## Setup for development", true],
@@ -235,6 +244,15 @@ describe("README installation and usage evidence", () => {
     ["~~~example `code`\n## Usage\n~~~", false],
     ["- ```md\n  ## Usage\n  ```", false],
     ["- ```sh\n  npm start\n  ```\n\n## Usage", true],
+    ["Intro\n2. ```md\n   ## Usage", true],
+    ["Intro\n\n2. ```md\n   ## Usage", false],
+    ["Intro\n1. ```md\n   ## Usage", false],
+    ["1. First item\n2. ```md\n   ## Usage", false],
+    ["> ## Usage", false],
+    ["## Usage\r\n", true],
+    ["Getting Started\n---------------", true],
+    ["# Intro\n2) ~~~md\n   ## Usage", false],
+    ["Intro\n2) <!--\n   ## Usage", true],
     ["10. ~~~sh\n    npm start\n    ~~~\n\n## Setup", true],
     ["* ```md\n  sample\n\n## Installation", true],
     ["- ```npm install```\n  ## Usage", true],

@@ -251,7 +251,7 @@ export const rule3_17MaintainerResponseLatency: SignalRule = (data) => {
 export const rule3_18LicenseReadmeCompleteness: SignalRule = (data) => {
   const repos = Object.entries(data.qualities).map(([repository, quality]) => {
     const image = /!\[|<img/i.test(quality.readmeText);
-    const install = hasInstallOrUsageSection(quality.readmeText);
+    const install = hasInstallOrUsageSection(quality);
     const score = Number(quality.licensePresent) * 25 + Number(quality.readmeBytes > 300) * 35 + Number(image) * 20 + Number(install) * 20;
     return { repository, score, license: quality.licensePresent, readmeBytes: quality.readmeBytes, image, install };
   });
