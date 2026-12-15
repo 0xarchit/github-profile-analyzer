@@ -6,7 +6,8 @@ export function hasInstallOrUsageSection(readme: string): boolean {
   // Ignore headings inside Markdown examples, including fences nested in longer ones.
   let fence = "";
   for (const line of readme.split(/\r?\n/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    // A backtick fence cannot have another backtick in its info string.
+    const marker = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1];
     if (fence) {
       if (marker?.startsWith(fence) && line.trim() === marker) fence = "";
     } else if (marker) {

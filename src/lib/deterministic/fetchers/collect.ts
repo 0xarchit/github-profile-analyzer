@@ -892,6 +892,7 @@ export async function collectEngineData(
       if (found) qualities[key]!.testsPresent = true;
       else if (data.truncated) unavailable[label] = "GitHub truncated the tree before tests could be ruled out.";
     } catch (error) {
+      client.signal?.throwIfAborted();
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       unavailable[label] = "Nested test detection could not read the repository tree.";
     }

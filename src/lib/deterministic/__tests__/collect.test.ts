@@ -10,8 +10,9 @@ vi.mock("../fetchers/graphql", async (importOriginal) => {
   };
 });
 
-async function collect(root: string[], paths: string[] | Error, { restBudget = 34, truncated = false } = {}) {
-  const client = new GitHubClient("", { rest: restBudget, graphql: 10, search: 2 });
+async function collect(root: string[], paths: string[] | Error, { restBudget = 34, truncated = false, abortOnTree = false } = {}) {
+  const controller = new AbortController();
+  const client = new GitHubClient("", { rest: restBudget, graphql: 10, search: 2 }, { signal: controller.signal });
   const treeCalls: string[] = [];
   vi.spyOn(client, "graphql").mockImplementation(async (query) => {
     if (query.includes("RepoListPage")) {
@@ -29,7 +30,10 @@ async function collect(root: string[], paths: string[] | Error, { restBudget = 3
     let data: unknown = [];
     if (path.includes("/git/trees/")) {
       treeCalls.push(path);
-      if (paths instanceof Error) throw paths;
+      if (paths instanceof Error) {
+        if (abortOnTree) controller.abort(paths);
+        throw paths;
+      }
       data = { tree: paths.map((path) => ({ type: "blob", path })), truncated };
     }
     return { data, headers: new Headers(), cached: false };
@@ -69,6 +73,16 @@ describe("repository test detection", () => {
 
   it("does not suppress cancellation", async () => {
     await expect(collect(["src"], new DOMException("Cancelled", "AbortError"))).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("propagates the caller's timeout during the last tree lookup", async () => {
+    const timeout = new DOMException("Caller timed out", "TimeoutError");
+    await expect(collect(["src"], timeout, { abortOnTree: true })).rejects.toBe(timeout);
+  });
+
+  it("keeps a request-local timeout recoverable", async () => {
+    const result = await collect(["src"], new DOMException("Request timed out", "TimeoutError"));
+    expect(result.unavailable["dev/app-test-tree"]).toMatch(/could not read/);
   });
 
   it("accepts positive evidence even if the remaining tree is truncated", async () => {

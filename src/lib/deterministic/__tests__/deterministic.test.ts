@@ -231,6 +231,8 @@ describe("README installation and usage evidence", () => {
     ["## Installer internals", false],
     ["##\nUsage is documented elsewhere.", false],
     ["```md\n## Usage\n```", false],
+    ["```npm install```\n\n## Usage\nnpm start", true],
+    ["~~~example `code`\n## Usage\n~~~", false],
     ["~~~md\n## Installation\n~~~\n## Quickstart", true],
   ])("keeps both scores and the completeness signal consistent for %s", (text, expected) => {
     const data = createMockEngineData();
